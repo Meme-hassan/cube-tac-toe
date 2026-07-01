@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Cube Tac Toe</title>
+<style>
+  :root{
+    --bg: #15161a;
+    --panel: #1d1f26;
+    --panel-line: #2c2f3a;
+    --ink: #e8e9ee;
+    --mut: #8a8d99;
+    --x-color: #4fb0ff;
+    --o-color: #ff6a5e;
+    --accent: #d8d3c4;
+  }
+  *{ box-sizing:border-box; }
+  html,body{
+    margin:0; height:100%; background:var(--bg); color:var(--ink);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    overflow:hidden;
+  }
+  #app{ display:flex; width:100vw; height:100vh; }
+
+  /* ---------- 3D viewport ---------- */
+  #stage{ position:relative; flex:1; min-width:0; }
+  #stage canvas{ display:block; width:100%; height:100%; cursor:grab; }
+  #stage canvas.dragging{ cursor:grabbing; }
+
+  .hint{
+    position:absolute; left:50%; bottom:18px; transform:translateX(-50%);
+    font-size:12px; letter-spacing:.06em; color:var(--mut);
+    background:rgba(20,21,26,.7); padding:6px 14px; border-radius:20px;
+    border:1px solid var(--panel-line); pointer-events:none;
+    text-transform:uppercase;
+  }
+
+  /* ---------- side panel ---------- */
+  #panel{
+    width:340px; flex-shrink:0; background:var(--panel);
+    border-left:1px solid var(--panel-line);
+    display:flex; flex-direction:column;
+    padding:22px 20px; overflow-y:auto;
+  }
+  .brand{
+    font-size:11px; letter-spacing:.22em; color:var(--mut); text-transform:uppercase;
+    margin-bottom:2px;
+  }
+  h1{
+    font-size:22px; margin:0 0 18px 0; font-weight:700; letter-spacing:-.01em;
+  }
+  .turn-card{
+    border:1px solid var(--panel-line); border-radius:12px; padding:16px;
+    margin-bottom:16px; background:#181a20;
+  }
+  .turn-row{ display:flex; align-items:center; gap:10px; margin-bottom:6px; }
+  .mark-badge{
+    width:34px; height:34px; border-radius:9px; display:flex; align-items:center; justify-content:center;
+    font-weight:800; font-size:18px; border:2px solid;
+  }
+  .mark-badge.X{ color:var(--x-color); border-color:var(--x-color); }
+  .mark-badge.O{ color:var(--o-color); border-color:var(--o-color); }
+  .turn-label{ font-size:15px; font-weight:600; }
+  .phase-label{ font-size:12.5px; color:var(--mut); margin-left:44px; }
+
+  .step{
+    display:flex; align-items:flex-start; gap:10px; padding:8px 0;
+    font-size:13px; color:var(--mut);
+    border-top:1px solid var(--panel-line);
+  }
+  .step:first-of-type{ border-top:none; }
+  .step.active{ color:var(--ink); }
+  .step .num{
+    width:18px; height:18px; border-radius:50%; border:1px solid var(--panel-line);
+    display:flex; align-items:center; justify-content:center; font-size:10px; flex-shrink:0; margin-top:1px;
+  }
+  .step.active .num{ background:var(--accent); border-color:var(--accent); color:#15161a; font-weight:700; }
+  .step.done .num{ background:#3a3d2e; border-color:#5c6146; color:#c9d19f; }
+
+  .section-title{
+    font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--mut);
+    margin:20px 0 10px 0;
+  }
+
+  #moves{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .movebtn{
+    background:#22242c; border:1px solid var(--panel-line); color:var(--ink);
+    border-radius:8px; padding:10px 0; font-size:13px; font-weight:700;
+    cursor:pointer; transition:background .12s, border-color .12s, transform .05s;
+    letter-spacing:.02em;
+  }
+  .movebtn:hover:not(:disabled){ background:#2b2e38; border-color:#454956; }
+  .movebtn:active:not(:disabled){ transform:scale(.95); }
+  .movebtn:disabled{ opacity:.3; cursor:not-allowed; }
+
+  #status{
+    margin-top:18px; font-size:13px; color:var(--mut); line-height:1.5;
+    min-height:20px;
+  }
+
+  #winnerBanner{
+    display:none; margin-top:16px; padding:16px; border-radius:12px;
+    background:linear-gradient(135deg,#232526,#1a1c22); border:1px solid var(--accent);
+    text-align:center;
+  }
+  #winnerBanner .big{ font-size:26px; font-weight:800; margin-bottom:4px; }
+  #winnerBanner button{
+    margin-top:12px; background:var(--accent); color:#15161a; border:none;
+    padding:9px 18px; border-radius:8px; font-weight:700; cursor:pointer; font-size:13px;
+  }
+
+  .rules{
+    margin-top:auto; padding-top:18px; border-top:1px solid var(--panel-line);
+    font-size:11.5px; color:var(--mut); line-height:1.6;
+  }
+  .rules b{ color:var(--ink); }
+
+  @media (max-width: 760px){
+    #app{ flex-direction:column; }
+    #panel{ width:100%; border-left:none; border-top:1px solid var(--panel-line); max-height:46vh; }
+    #stage{ flex:1; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <div class="hint">drag empty space to inspect &middot; click a white sticker to mark it</div>
+  </div>
+  <div id="panel">
+    <div class="brand">Cube Tac Toe</div>
+    <h1>3&times;3&times;3 Tic&#8209;Tac&#8209;Toe</h1>
+
+    <div class="turn-card">
+      <div class="turn-row">
+        <div class="mark-badge X" id="turnBadge">X</div>
+        <div>
+          <div class="turn-label" id="turnLabel">Player 1's turn</div>
+        </div>
+      </div>
+      <div class="phase-label" id="phaseLabel">Place your mark on any empty sticker</div>
+    </div>
+
+    <div class="step active" id="stepPlace">
+      <div class="num">1</div>
+      <div>Place your mark on an empty white sticker anywhere on the cube.</div>
+    </div>
+    <div class="step" id="stepMove">
+      <div class="num">2</div>
+      <div>Make exactly one standard cube move. The turn ends and the board is checked only after the move finishes.</div>
+    </div>
+
+    <div class="section-title">Cube move</div>
+    <div id="moves"></div>
+
+    <div id="status">Waiting for Player 1 to place a mark.</div>
+
+    <div id="winnerBanner">
+      <div class="big" id="winnerText"></div>
+      <div style="color:var(--mut); font-size:12.5px;">Three in a row on one face wins.</div>
+      <button id="restartBtn">Play again</button>
+    </div>
+
+    <div class="rules">
+      <b>Rules</b> &mdash; Player 1 is X, Player 2 is O. Each turn: place your mark on an empty sticker,
+      then perform exactly one face turn of the cube. Marks travel with the physical piece they're stuck to,
+      just like real stickers. A player wins the instant a face shows three of their marks in a row,
+      column, or diagonal &mdash; checked right after the turn's cube move completes.
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+
+/* ============================================================
+   SCENE SETUP
+============================================================ */
+const stage = document.getElementById('stage');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x15161a);
+
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+stage.appendChild(renderer.domElement);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+const key = new THREE.DirectionalLight(0xffffff, 0.9);
+key.position.set(5,8,6);
+scene.add(key);
+const fill = new THREE.DirectionalLight(0xffffff, 0.35);
+fill.position.set(-6,-3,-4);
+scene.add(fill);
+
+function resize(){
+  const w = stage.clientWidth, h = stage.clientHeight;
+  camera.aspect = w/h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w,h);
+}
+window.addEventListener('resize', resize);
+
+/* ---------- camera orbit (spherical) ---------- */
+let camTheta = Math.PI*0.28, camPhi = Math.PI*0.36, camRadius = 8.6;
+function updateCamera(){
+  camPhi = Math.max(0.18, Math.min(Math.PI-0.18, camPhi));
+  camera.position.set(
+    camRadius*Math.sin(camPhi)*Math.sin(camTheta),
+    camRadius*Math.cos(camPhi),
+    camRadius*Math.sin(camPhi)*Math.cos(camTheta)
+  );
+  camera.lookAt(0,0,0);
+}
+updateCamera();
+
+/* ============================================================
+   CUBE MODEL
+============================================================ */
+const SIZE = 0.98, GAP = 0.06, SPACING = SIZE+GAP;
+const HALF = SIZE/2 + 0.012;
+
+const FACE_LOCAL_NORMAL = {
+  px:new THREE.Vector3(1,0,0), nx:new THREE.Vector3(-1,0,0),
+  py:new THREE.Vector3(0,1,0), ny:new THREE.Vector3(0,-1,0),
+  pz:new THREE.Vector3(0,0,1), nz:new THREE.Vector3(0,0,-1)
+};
+const FACE_TRANSFORM = {
+  px:{ pos:[HALF,0,0], rot:[0, Math.PI/2, 0] },
+  nx:{ pos:[-HALF,0,0], rot:[0,-Math.PI/2, 0] },
+  py:{ pos:[0,HALF,0], rot:[-Math.PI/2,0,0] },
+  ny:{ pos:[0,-HALF,0], rot:[ Math.PI/2,0,0] },
+  pz:{ pos:[0,0,HALF], rot:[0,0,0] },
+  nz:{ pos:[0,0,-HALF], rot:[0,Math.PI,0] }
+};
+
+let cubies = []; // list of THREE.Group, userData: {gx,gy,gz, stickers:{face:{mark, mesh, ctx, canvas, texture}}}
+
+function makeStickerCanvas(){
+  const canvas = document.createElement('canvas');
+  canvas.width = 128; canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  drawStickerBase(ctx);
+  const tex = new THREE.CanvasTexture(canvas);
+  return { canvas, ctx, tex };
+}
+function drawStickerBase(ctx){
+  ctx.clearRect(0,0,128,128);
+  ctx.fillStyle = '#f4f2ec';
+  roundRect(ctx,3,3,122,122,14);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+  ctx.lineWidth = 2;
+  roundRect(ctx,3,3,122,122,14);
+  ctx.stroke();
+}
+function roundRect(ctx,x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);
+  ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+function drawMark(ctx, mark){
+  drawStickerBase(ctx);
+  ctx.lineCap='round'; ctx.lineJoin='round';
+  if(mark==='X'){
+    ctx.strokeStyle = '#2f7bd6';
+    ctx.lineWidth = 15;
+    ctx.beginPath(); ctx.moveTo(30,30); ctx.lineTo(98,98); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(98,30); ctx.lineTo(30,98); ctx.stroke();
+  } else if(mark==='O'){
+    ctx.strokeStyle = '#d6482f';
+    ctx.lineWidth = 15;
+    ctx.beginPath(); ctx.arc(64,64,34,0,Math.PI*2); ctx.stroke();
+  }
+}
+
+function buildCube(){
+  cubies.forEach(c=>scene.remove(c));
+  cubies = [];
+  const bodyGeo = new THREE.BoxGeometry(SIZE,SIZE,SIZE);
+  const bodyMat = new THREE.MeshStandardMaterial({ color:0x101114, roughness:0.55, metalness:0.15 });
+  const stickerGeo = new THREE.PlaneGeometry(SIZE*0.82, SIZE*0.82);
+
+  for(let x=-1;x<=1;x++)
+  for(let y=-1;y<=1;y++)
+  for(let z=-1;z<=1;z++){
+    const group = new THREE.Group();
+    group.position.set(x*SPACING, y*SPACING, z*SPACING);
+    group.userData = { gx:x, gy:y, gz:z, stickers:{} };
+
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
+    group.add(body);
+
+    const faces = [];
+    if(x=== 1) faces.push('px');
+    if(x===-1) faces.push('nx');
+    if(y=== 1) faces.push('py');
+    if(y===-1) faces.push('ny');
+    if(z=== 1) faces.push('pz');
+    if(z===-1) faces.push('nz');
+
+    faces.forEach(f=>{
+      const { canvas, ctx, tex } = makeStickerCanvas();
+      const mat = new THREE.MeshBasicMaterial({ map:tex });
+      const mesh = new THREE.Mesh(stickerGeo, mat);
+      const t = FACE_TRANSFORM[f];
+      mesh.position.set(t.pos[0], t.pos[1], t.pos[2]);
+      mesh.rotation.set(t.rot[0], t.rot[1], t.rot[2]);
+      mesh.userData = { cubie:group, face:f };
+      group.add(mesh);
+      group.userData.stickers[f] = { mark:null, mesh, ctx, canvas, tex };
+    });
+
+    scene.add(group);
+    cubies.push(group);
+  }
+}
+buildCube();
+
+/* ============================================================
+   INPUT: orbit drag + sticker click
+============================================================ */
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+let pointerDown=false, dragged=false, lastX=0, lastY=0;
+const canvasEl = renderer.domElement;
+
+function getStickerMeshes(){
+  const meshes = [];
+  cubies.forEach(c=>{
+    Object.values(c.userData.stickers).forEach(s=>meshes.push(s.mesh));
+  });
+  return meshes;
+}
+
+canvasEl.addEventListener('pointerdown', e=>{
+  pointerDown = true; dragged = false;
+  lastX = e.clientX; lastY = e.clientY;
+  canvasEl.setPointerCapture(e.pointerId);
+});
+canvasEl.addEventListener('pointermove', e=>{
+  if(!pointerDown) return;
+  const dx = e.clientX-lastX, dy = e.clientY-lastY;
+  if(Math.abs(dx)+Math.abs(dy) > 3) dragged = true;
+  if(dragged){
+    camTheta -= dx*0.008;
+    camPhi -= dy*0.008;
+    updateCamera();
+    canvasEl.classList.add('dragging');
+  }
+  lastX = e.clientX; lastY = e.clientY;
+});
+window.addEventListener('pointerup', e=>{
+  if(!pointerDown) return;
+  pointerDown = false;
+  canvasEl.classList.remove('dragging');
+  if(!dragged){
+    handleClick(e);
+  }
+});
+canvasEl.addEventListener('wheel', e=>{
+  e.preventDefault();
+  camRadius = Math.max(5.5, Math.min(15, camRadius + e.deltaY*0.01));
+  updateCamera();
+}, { passive:false });
+
+function handleClick(e){
+  if(state.phase !== 'place' || state.winner) return;
+  const rect = canvasEl.getBoundingClientRect();
+  pointerNDC.x = ((e.clientX-rect.left)/rect.width)*2-1;
+  pointerNDC.y = -((e.clientY-rect.top)/rect.height)*2+1;
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hits = raycaster.intersectObjects(getStickerMeshes());
+  if(hits.length===0) return;
+  const mesh = hits[0].object;
+  const cubie = mesh.userData.cubie;
+  const face = mesh.userData.face;
+  const sticker = cubie.userData.stickers[face];
+  if(sticker.mark !== null) return;
+
+  sticker.mark = state.turn;
+  drawMark(sticker.ctx, sticker.mark);
+  sticker.tex.needsUpdate = true;
+
+  enterMovePhase();
+}
+
+/* ============================================================
+   FACE MOVES
+============================================================ */
+const AXIS_VEC = { x:new THREE.Vector3(1,0,0), y:new THREE.Vector3(0,1,0), z:new THREE.Vector3(0,0,1) };
+const MOVES = [
+  { label:'U',  axis:'y', layer: 1, sign: -1 },
+  { label:"U'", axis:'y', layer: 1, sign:  1 },
+  { label:'D',  axis:'y', layer:-1, sign:  1 },
+  { label:"D'", axis:'y', layer:-1, sign: -1 },
+  { label:'L',  axis:'x', layer:-1, sign:  1 },
+  { label:"L'", axis:'x', layer:-1, sign: -1 },
+  { label:'R',  axis:'x', layer: 1, sign: -1 },
+  { label:"R'", axis:'x', layer: 1, sign:  1 },
+  { label:'F',  axis:'z', layer: 1, sign: -1 },
+  { label:"F'", axis:'z', layer: 1, sign:  1 },
+  { label:'B',  axis:'z', layer:-1, sign:  1 },
+  { label:"B'", axis:'z', layer:-1, sign: -1 },
+];
+
+let animating = false;
+const tmpVec = new THREE.Vector3();
+
+function rotateLayer(move, onDone){
+  animating = true;
+  const axisVec = AXIS_VEC[move.axis];
+  const angle = move.sign * Math.PI/2;
+  const key = move.axis==='x' ? 'gx' : (move.axis==='y' ? 'gy' : 'gz');
+  const selected = cubies.filter(c => c.userData[key] === move.layer);
+
+  const pivot = new THREE.Group();
+  scene.add(pivot);
+  const originalGrid = selected.map(c => ({ x:c.userData.gx, y:c.userData.gy, z:c.userData.gz }));
+  selected.forEach(c => pivot.attach(c));
+
+  const deltaQuat = new THREE.Quaternion().setFromAxisAngle(axisVec, angle);
+  const startQuat = new THREE.Quaternion();
+  const duration = 260;
+  const t0 = performance.now();
+
+  function step(now){
+    const t = Math.min(1, (now-t0)/duration);
+    const eased = 1 - Math.pow(1-t, 3);
+    pivot.quaternion.slerpQuaternions(startQuat, deltaQuat, eased);
+    if(t < 1){
+      requestAnimationFrame(step);
+    } else {
+      selected.forEach((c,i)=>{
+        scene.attach(c);
+        const g = originalGrid[i];
+        tmpVec.set(g.x,g.y,g.z).applyQuaternion(deltaQuat);
+        c.userData.gx = Math.round(tmpVec.x);
+        c.userData.gy = Math.round(tmpVec.y);
+        c.userData.gz = Math.round(tmpVec.z);
+        c.position.set(c.userData.gx*SPACING, c.userData.gy*SPACING, c.userData.gz*SPACING);
+      });
+      scene.remove(pivot);
+      animating = false;
+      onDone();
+    }
+  }
+  requestAnimationFrame(step);
+}
+
+/* ============================================================
+   WIN CHECK
+============================================================ */
+const FACE_DEFS = [
+  { axis:'x', val: 1, dir:new THREE.Vector3( 1,0,0), rowKey:'gy', colKey:'gz' },
+  { axis:'x', val:-1, dir:new THREE.Vector3(-1,0,0), rowKey:'gy', colKey:'gz' },
+  { axis:'y', val: 1, dir:new THREE.Vector3(0, 1,0), rowKey:'gx', colKey:'gz' },
+  { axis:'y', val:-1, dir:new THREE.Vector3(0,-1,0), rowKey:'gx', colKey:'gz' },
+  { axis:'z', val: 1, dir:new THREE.Vector3(0,0, 1), rowKey:'gx', colKey:'gy' },
+  { axis:'z', val:-1, dir:new THREE.Vector3(0,0,-1), rowKey:'gx', colKey:'gy' },
+];
+const LINES = [
+  [[0,0],[0,1],[0,2]], [[1,0],[1,1],[1,2]], [[2,0],[2,1],[2,2]],
+  [[0,0],[1,0],[2,0]], [[0,1],[1,1],[2,1]], [[0,2],[1,2],[2,2]],
+  [[0,0],[1,1],[2,2]], [[0,2],[1,1],[2,0]]
+];
+const axisKey = { x:'gx', y:'gy', z:'gz' };
+
+function checkWin(){
+  let totalFilled = 0, totalStickers = 0;
+  for(const def of FACE_DEFS){
+    const grid = [[null,null,null],[null,null,null],[null,null,null]];
+    const layerCubies = cubies.filter(c => c.userData[axisKey[def.axis]] === def.val);
+    layerCubies.forEach(c=>{
+      let foundFace = null;
+      for(const f in c.userData.stickers){
+        const worldNormal = FACE_LOCAL_NORMAL[f].clone().applyQuaternion(c.quaternion);
+        if(worldNormal.dot(def.dir) > 0.9){ foundFace = f; break; }
+      }
+      if(!foundFace) return;
+      const sticker = c.userData.stickers[foundFace];
+      totalStickers++;
+      if(sticker.mark) totalFilled++;
+      const row = c.userData[def.rowKey] + 1;
+      const col = c.userData[def.colKey] + 1;
+      grid[row][col] = sticker.mark;
+    });
+    for(const line of LINES){
+      const vals = line.map(([r,cc]) => grid[r][cc]);
+      if(vals[0] && vals[0]===vals[1] && vals[1]===vals[2]){
+        return { winner: vals[0], full:false };
+      }
+    }
+  }
+  return { winner:null, full: totalFilled>=totalStickers };
+}
+
+/* ============================================================
+   GAME STATE / UI
+============================================================ */
+const state = { turn:'X', phase:'place', winner:null };
+const PLAYER_NAME = { X:"Player 1", O:"Player 2" };
+
+const turnBadge = document.getElementById('turnBadge');
+const turnLabel = document.getElementById('turnLabel');
+const phaseLabel = document.getElementById('phaseLabel');
+const stepPlace = document.getElementById('stepPlace');
+const stepMove = document.getElementById('stepMove');
+const statusEl = document.getElementById('status');
+const movesEl = document.getElementById('moves');
+const winnerBanner = document.getElementById('winnerBanner');
+const winnerText = document.getElementById('winnerText');
+
+MOVES.forEach(m=>{
+  const btn = document.createElement('button');
+  btn.className = 'movebtn';
+  btn.textContent = m.label;
+  btn.addEventListener('click', ()=> tryMove(m));
+  movesEl.appendChild(btn);
+});
+const moveButtons = Array.from(movesEl.children);
+
+function refreshUI(){
+  turnBadge.textContent = state.turn;
+  turnBadge.className = 'mark-badge ' + state.turn;
+  turnLabel.textContent = `${PLAYER_NAME[state.turn]}'s turn (${state.turn})`;
+
+  const placing = state.phase==='place';
+  stepPlace.classList.toggle('active', placing && !state.winner);
+  stepPlace.classList.toggle('done', !placing && !state.winner);
+  stepMove.classList.toggle('active', !placing && !state.winner);
+  stepMove.classList.toggle('done', false);
+
+  if(state.winner){
+    phaseLabel.textContent = 'Game over';
+    statusEl.textContent = '';
+  } else if(placing){
+    phaseLabel.textContent = 'Place your mark on an empty sticker';
+    statusEl.textContent = `Waiting for ${PLAYER_NAME[state.turn]} to place a mark.`;
+  } else {
+    phaseLabel.textContent = 'Now make exactly one cube move';
+    statusEl.textContent = `Mark placed. ${PLAYER_NAME[state.turn]} must turn one face of the cube.`;
+  }
+
+  moveButtons.forEach(b => b.disabled = animating || placing || !!state.winner);
+}
+
+function enterMovePhase(){
+  state.phase = 'move';
+  refreshUI();
+}
+
+function tryMove(move){
+  if(animating || state.phase!=='move' || state.winner) return;
+  moveButtons.forEach(b=>b.disabled=true);
+  rotateLayer(move, ()=>{
+    const result = checkWin();
+    if(result.winner){
+      state.winner = result.winner;
+      showWinner(result.winner);
+      refreshUI();
+      return;
+    }
+    if(result.full){
+      state.winner = 'draw';
+      showWinner('draw');
+      refreshUI();
+      return;
+    }
+    state.turn = state.turn==='X' ? 'O' : 'X';
+    state.phase = 'place';
+    refreshUI();
+  });
+}
+
+function showWinner(w){
+  winnerBanner.style.display = 'block';
+  if(w==='draw'){
+    winnerText.textContent = "It's a draw";
+    winnerText.style.color = 'var(--accent)';
+  } else {
+    winnerText.textContent = `${PLAYER_NAME[w]} (${w}) wins!`;
+    winnerText.style.color = w==='X' ? 'var(--x-color)' : 'var(--o-color)';
+  }
+}
+
+document.getElementById('restartBtn').addEventListener('click', ()=>{
+  buildCube();
+  state.turn='X'; state.phase='place'; state.winner=null;
+  winnerBanner.style.display='none';
+  refreshUI();
+});
+
+refreshUI();
+
+/* ============================================================
+   RENDER LOOP
+============================================================ */
+function animate(){
+  requestAnimationFrame(animate);
+  renderer.render(scene, camera);
+}
+resize();
+animate();
+
+})();
+</script>
+</body>
+</html>
